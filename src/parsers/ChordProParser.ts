@@ -22,9 +22,11 @@ export class ChordProParser {
     }
 
     private readonly TAG_REGEX = /\{(?<value>.*)\}/;
-    private readonly TAB_LINE_REGEX = /^[aA-zZ]\|[^ ]+$/;
+    private readonly TAB_LINE_REGEX = /^[a-zA-Z]\|[^ ]+$/;
     private readonly CHORD_REGEX = /\[(.*?)\]/g;
     private readonly SPLIT_CHORD_REGEX = /(?=\[.*?\])/g;
+    private static readonly MAX_CAPO = 24;
+    private static readonly MAX_TEMPO = 1000;
 
     /**
      * ChordProParser's constructor
@@ -37,20 +39,33 @@ export class ChordProParser {
     }
 
     /**
+     * Reset the per-parse state so a reused instance returns a fresh Song and fresh warnings
+     */
+    private reset() {
+        this._song = new Song();
+        this._currentSection = new SimpleLyrics();
+        this._currentSectionTagName = null;
+        this._currentLineIndex = 0;
+        this._warnings = [];
+    }
+
+    /**
      * parse the sheet
      */
     parse(sheet: string): Song {
-        if(!sheet.trim()){
+        this.reset();
+        if (!sheet.trim()) {
             this.addWarning(WarningCode.EMPTY_SHEET, "The song sheet is empty");
-            return new Song();
+            return this._song;
         }
-        
+
         this._song.rawContent = sheet;
         const lines = sheet.split(/\r\n|\r|\n/);
 
-        // remove empty lines at the begining of the song
-        while (!lines[0].trim()) {
+        // remove empty lines at the begining of the song (keeping warning line numbers aligned with the sheet)
+        while (lines.length > 0 && !lines[0].trim()) {
             lines.splice(0, 1);
+            this._currentLineIndex++;
         }
 
         // parse the lines
@@ -393,9 +408,10 @@ export class ChordProParser {
     }
 
     private parseCapoMetadata(value: string) {
-        const capo = parseInt(value, 10);
-        if (isNaN(capo)) {
-            this.addWarning(WarningCode.CAPO_METADATA_INVALID, "The capo metadata must be a number");
+        const trimmed = value.trim();
+        const capo = Number(trimmed);
+        if (!/^[0-9]+$/.test(trimmed) || capo > ChordProParser.MAX_CAPO) {
+            this.addWarning(WarningCode.CAPO_METADATA_INVALID, `The capo metadata must be an integer between 0 and ${ChordProParser.MAX_CAPO}`);
             return;
         }
         this._song.capo = capo;
@@ -403,7 +419,7 @@ export class ChordProParser {
 
     private parseDurationMetadata(value: string) {
         const regex = /^((?<time>[0-9]+)|(?<minutes>[0-5]?[0-9]):(?<seconds>[0-5][0-9]))$/;
-        const match = value.match(regex);
+        const match = value.trim().match(regex);
         if (!match || !match.groups) {
             this.addWarning(WarningCode.DURATION_METADATA_INVALID, "The duration metadata is invalid. Must be a number or a time (eg: 5:30)");
             return;
@@ -411,8 +427,8 @@ export class ChordProParser {
 
         const timeString = match.groups["time"];
         if (timeString) {
-            const time = parseInt(value, 10);
-            this._song.duration = time;
+            this._song.duration = parseInt(timeString, 10);
+            return;
         }
 
         const minutes = match.groups["minutes"];
@@ -421,14 +437,14 @@ export class ChordProParser {
             this.addWarning(WarningCode.DURATION_TIME_FORMAT_INVALID, "The duration metadata time format is invalid");
             return;
         }
-        this._song.duration = parseInt(minutes, 10) * 60 + parseInt(seconds);
-        return;
+        this._song.duration = parseInt(minutes, 10) * 60 + parseInt(seconds, 10);
     }
 
     private parseTempoMetadata(value: string) {
-        const tempo = parseInt(value, 10);
-        if (isNaN(tempo)) {
-            this.addWarning(WarningCode.TEMPO_METADATA_INVALID, "The tempo metadata must be a number");
+        const trimmed = value.trim();
+        const tempo = Number(trimmed);
+        if (!/^[0-9]+(\.[0-9]+)?$/.test(trimmed) || tempo <= 0 || tempo > ChordProParser.MAX_TEMPO) {
+            this.addWarning(WarningCode.TEMPO_METADATA_INVALID, `The tempo metadata must be a positive number up to ${ChordProParser.MAX_TEMPO}`);
             return;
         }
         this._song.tempo = tempo;

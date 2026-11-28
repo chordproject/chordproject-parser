@@ -13,7 +13,9 @@ npm install @chordproject/parser
 
 `ChordProParser.parse()` converts ChordPro source into a structured `Song`. The parser keeps
 diagnostics on the parser instance so applications can show warnings beside the source or
-translate them for their own UI.
+translate them for their own UI. Each call to `parse()` starts from a clean state, so an
+instance can be reused: it returns a new `Song` and replaces `warnings` with the diagnostics of
+that call.
 
 ```ts
 import { ChordProParser, HtmlFormatter } from '@chordproject/parser';
@@ -30,6 +32,10 @@ const warnings = parser.warnings;
 Warnings expose a human-readable `message`, source `lineNumber`, stable `code`, and any
 interpolation `params`. Use `code` and `params` instead of `message` when building localized
 diagnostics.
+
+Numeric metadata is validated as a whole value: `capo` must be an integer from 0 to 24, `tempo`
+a positive number (up to 1000), and `duration` either seconds (`272`) or `mm:ss` (`4:32`).
+Invalid values are reported as warnings and are not stored on the `Song`.
 
 ## Transform and analyze
 
