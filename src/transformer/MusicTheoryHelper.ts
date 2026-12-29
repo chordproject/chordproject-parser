@@ -316,8 +316,12 @@ export class MusicTheoryHelper {
         if (type.includes("add11")) {
             set(11, 17);
         }
+        if (type.includes("add13")) {
+            set(13, 21);
+        }
 
-        const extensionMatch = type.match(/(?:maj)?(7|9|11|13)/);
+        const extensionType = type.replace(/add[b#]?\d+/g, "").replace(/^69$/, "");
+        const extensionMatch = extensionType.match(/(?:maj)?(7|9|11|13)/);
         if (extensionMatch) {
             const extension = Number(extensionMatch[1]);
             const majorSeventh = type.startsWith("maj");
